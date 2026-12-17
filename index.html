@@ -238,11 +238,13 @@ function renderToday() {
   h += `<div class="card score"><div class="ring"><svg width="112" height="112" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" style="stroke:var(--track)" stroke-width="12"/><circle class="p" cx="60" cy="60" r="52" fill="none" style="stroke:var(--acc)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${dash} 327" transform="rotate(-90 60 60)"/></svg><b>${score}<small>/ 100점</small></b></div>
     <div class="stack" style="gap:4px"><div class="sub">${isToday ? '오늘' : '이 날'} 점수</div><div class="msg">${msg}</div><div class="sub">완료 ${full} / ${items.length} 항목</div>
     <div class="sub" style="color:var(--ok);font-weight:500">${prev !== null ? '전날 ' + prev + '점' : '전날 기록 없음'}${isToday && streak ? ' · ' + streak + '일 연속' : ''}</div></div></div>`;
-  if (!items.length) h += `<div class="card empty"><div class="msg">쉬는 날이에요</div><p class="sub">그래도 운동했다면 아래에서 추가해 체크하세요.</p></div>`;
+  if (!items.length) h += `<div class="card empty"><div class="msg">쉬는 날이에요</div><p class="sub">그래도 운동했다면 아래에서 체크하세요. 보너스 점수로 들어가요.</p></div>`;
+  const ids = new Set(items.map((x) => x.id));
+  const all = items.concat(exList().filter(([id]) => !ids.has(id)).map(([id, e]) => snapEx(id, e, true)));
   h += `<div class="stack">`;
-  for (const x of items) {
+  for (const x of all) {
     const n = Math.min(done[x.id] | 0, x.sets), earned = Math.round(x.pts * n / x.sets);
-    h += `<div class="card item"><div class="head"><div><span class="name">${esc(x.name)}</span> <span class="sub">${esc(x.target)}</span>${x.extra ? '<span class="tag">추가 운동</span>' : ''}</div><span class="pts">${earned} / ${x.pts}점</span></div>`;
+    h += `<div class="card item"><div class="head"><div><span class="name">${esc(x.name)}</span> <span class="sub">${esc(x.target)}</span>${x.extra ? '<span class="tag">보너스</span>' : ''}</div><span class="pts">${earned} / ${x.pts}점</span></div>`;
     if (x.sets > 1) {
       h += `<div class="sets">`;
       for (let i = 0; i < x.sets; i++) h += `<button class="set${i < n ? ' on' : ''}" data-act="set" data-id="${esc(x.id)}" data-n="${i < n ? i : i + 1}" aria-pressed="${i < n}" aria-label="${esc(x.name)} ${i + 1}세트">${i + 1}세트</button>`;
@@ -253,12 +255,7 @@ function renderToday() {
     h += `</div>`;
   }
   h += `</div>`;
-  const ids = new Set(items.map((x) => x.id)), others = exList().filter(([id]) => !ids.has(id));
-  if (others.length) {
-    h += `<div style="margin-top:16px"><div class="lbl">이 날 추가로 한 운동 (보너스 점수)</div><div class="chips">`;
-    for (const [id, e] of others) h += `<button class="chip" data-act="extra" data-id="${esc(id)}">+ ${esc(e.name)}</button>`;
-    h += `</div></div>`;
-  }
+  if (all.some((x) => x.extra)) h += `<p class="sub" style="text-align:center;margin-top:12px">‘보너스’ 운동은 이 날 하는 요일이 아니에요. 하면 점수가 더해지고, 안 해도 깎이지 않아요.</p>`;
   $('#v-today').innerHTML = h;
 }
 function calcStreak() {
