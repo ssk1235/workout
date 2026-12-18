@@ -63,6 +63,10 @@ h1{margin:2px 0 0;font-size:28px;font-weight:900;letter-spacing:-.5px;line-heigh
 .day span{font-size:11px}.day strong{font-size:12px}
 .day.sel{border-color:var(--ink)}
 .day.today span{text-decoration:underline;font-weight:700}
+.hit{background:var(--okBg);color:#fff}
+.fsel{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 12px;padding:2px 16px;scrollbar-width:none}.fsel::-webkit-scrollbar{display:none}
+.fsel button{flex:none;height:40px;padding:0 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);color:var(--sub);font-size:14px;font-weight:700;white-space:nowrap}
+.fsel button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .t0{background:var(--track);color:var(--sub)}.t1{background:#FFE3D1;color:#7A2E0B}.t2{background:#FDB48A;color:#5A1F05}.t3{background:#C2410C;color:#fff}.tn{color:var(--sub)}
 .legend{display:flex;gap:12px;margin-top:10px;font-size:12px;color:var(--sub);flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
@@ -358,6 +362,7 @@ function calcStreak() {
 }
 
 /* ---------- 기록 ---------- */
+const didEx = (date, name) => { const d = S.days[date]; return !!(d && d.items && d.items.some((x) => x.name === name && ((d.done || {})[x.id] | 0) > 0)); };
 function renderHist() {
   const [y, m] = ui.month.split('-').map(Number);
   const first = new Date(y, m - 1, 1), dim = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7, t = today();
@@ -365,17 +370,38 @@ function renderHist() {
   for (let i = 1; i <= dim; i++) { const s = scoreOf(y + '-' + pad(m) + '-' + pad(i)); if (s !== null) scores.push(s); }
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : '-';
   const best = scores.length ? Math.max(...scores) : '-';
-  let h = `<div class="top"><div><div class="eyebrow">${y}년</div><h1>기록</h1></div></div>
-  <div class="stats"><div class="card"><div class="sub">${m}월 평균</div><b>${avg}<small>점</small></b></div><div class="card"><div class="sub">연속 운동</div><b>${calcStreak()}<small>일</small></b></div><div class="card"><div class="sub">${m}월 최고</div><b>${best}<small>점</small></b></div></div>
+  /* 운동별 보기: 이름이 같으면 같은 운동으로 봄 (삭제 후 다시 만든 운동도 함께) */
+  const names = exList().map(([, e]) => e.name);
+  for (const d of Object.keys(S.days).sort().reverse()) for (const x of S.days[d].items || []) if (((S.days[d].done || {})[x.id] | 0) > 0 && !names.includes(x.name)) names.push(x.name);
+  if (ui.exf && !names.includes(ui.exf)) ui.exf = '';
+  const nm = ui.exf;
+  let h = `<div class="top"><div><div class="eyebrow">${y}년</div><h1>기록</h1></div></div>`;
+  if (names.length) h += `<div class="fsel" role="group" aria-label="운동별로 보기"><button data-act="exf" data-n="" class="${nm ? '' : 'on'}" aria-pressed="${!nm}">전체 점수</button>${names.map((n) => `<button data-act="exf" data-n="${esc(n)}" class="${n === nm ? 'on' : ''}" aria-pressed="${n === nm}">${esc(n)}</button>`).join('')}</div>`;
+  if (nm) {
+    const all = Object.keys(S.days).filter((d) => didEx(d, nm)).sort();
+    const inMonth = all.filter((d) => d.startsWith(ui.month)).length;
+    const last = all.length ? all[all.length - 1] : null;
+    h += `<div class="stats"><div class="card"><div class="sub">${m}월</div><b>${inMonth}<small>회</small></b></div><div class="card"><div class="sub">지금까지</div><b>${all.length}<small>회</small></b></div><div class="card"><div class="sub">마지막</div><b style="font-size:17px;line-height:1.9">${last ? parse(last).getMonth() + 1 + '/' + parse(last).getDate() : '-'}</b></div></div>`;
+  } else
+  h += `<div class="stats"><div class="card"><div class="sub">${m}월 평균</div><b>${avg}<small>점</small></b></div><div class="card"><div class="sub">연속 운동</div><b>${calcStreak()}<small>일</small></b></div><div class="card"><div class="sub">${m}월 최고</div><b>${best}<small>점</small></b></div></div>`;
+  h += `
   <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><button class="iconbtn" data-act="mprev" aria-label="이전 달"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><strong style="font-size:17px">${m}월</strong><button class="iconbtn" data-act="mnext" aria-label="다음 달"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
   <div class="cal">${WD.map((w) => `<div class="wk">${w}</div>`).join('')}`;
   for (let i = 0; i < lead; i++) h += '<div></div>';
   for (let i = 1; i <= dim; i++) {
     const ds = y + '-' + pad(m) + '-' + pad(i), s = scoreOf(ds), fut = ds > t;
+    const cmn = `${ds === ui.sel ? ' sel' : ''}${ds === t ? ' today' : ''}" data-act="pick" data-d="${ds}" ${fut ? 'disabled' : ''}`;
+    if (nm) {
+      const did = didEx(ds, nm);
+      h += `<button class="day ${did ? 'hit' : 'tn'}${cmn} aria-label="${m}월 ${i}일 ${did ? esc(nm) + ' 함' : ''}"><span>${i}</span><strong>${did ? '✓' : ''}</strong></button>`;
+      continue;
+    }
     const cls = s === null ? 'tn' : s === 0 ? 't0' : s < 50 ? 't1' : s < 80 ? 't2' : 't3';
-    h += `<button class="day ${cls}${ds === ui.sel ? ' sel' : ''}${ds === t ? ' today' : ''}" data-act="pick" data-d="${ds}" ${fut ? 'disabled' : ''} aria-label="${m}월 ${i}일 ${s === null ? '기록 없음' : s + '점'}"><span>${i}</span><strong>${s === null ? '' : s}</strong></button>`;
+    h += `<button class="day ${cls}${cmn} aria-label="${m}월 ${i}일 ${s === null ? '기록 없음' : s + '점'}"><span>${i}</span><strong>${s === null ? '' : s}</strong></button>`;
   }
-  h += `</div><div class="legend"><span><i class="t0"></i>0</span><span><i class="t1"></i>1~49</span><span><i class="t2"></i>50~79</span><span><i class="t3"></i>80~100</span></div></div>`;
+  h += nm
+    ? `</div><div class="legend"><span><i class="hit"></i>${esc(nm)} 한 날</span></div></div>`
+    : `</div><div class="legend"><span><i class="t0"></i>0</span><span><i class="t1"></i>1~49</span><span><i class="t2"></i>50~79</span><span><i class="t3"></i>80~100</span></div></div>`;
   const sel = ui.sel, ss = scoreOf(sel), ps = scoreOf(addDays(sel, -1)), doc = S.days[sel];
   const diff = ss !== null && ps !== null ? ss - ps : null;
   h += `<div class="card" style="margin-top:12px"><div class="sub">${label(sel)}</div><div class="row" style="justify-content:space-between;align-items:baseline"><strong style="font-size:22px">${ss === null ? '기록 없음' : ss + '점'}</strong>${diff === null ? '' : `<span style="font-size:13px;font-weight:700;color:${diff < 0 ? 'var(--bad)' : 'var(--ok)'}">전날보다 ${diff >= 0 ? '+' : ''}${diff}점</span>`}</div>`;
@@ -522,6 +548,7 @@ document.addEventListener('click', async (ev) => {
   }
   else if (act === 'mprev' || act === 'mnext') { const [y, m] = ui.month.split('-').map(Number); const nd = new Date(y, m - 1 + (act === 'mprev' ? -1 : 1), 1); ui.month = ymd(nd).slice(0, 7); render(); }
   else if (act === 'pick') { ui.sel = a.dataset.d; render(); }
+  else if (act === 'exf') { ui.exf = a.dataset.n; render(); }
   else if (act === 'editday') { ui.date = ui.sel; ui.tab = 'today'; render(); scrollTo(0, 0); }
   else if (act === 'copy') {
     try { await navigator.clipboard.writeText(JSON.stringify({ app: 'bw', v: 1, ex: S.ex, days: S.days })); toast('백업을 복사했어요. 메모 앱에 붙여넣어 보관하세요'); }
